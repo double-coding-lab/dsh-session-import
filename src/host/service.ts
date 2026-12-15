@@ -958,6 +958,21 @@ export async function warmProjectionCache(
   try {
     const header = seed?.header ?? (await persistence.stat?.(sessionId))?.header
     if (header === undefined || header.isSeeded) return false
+
+    if (typeof projections.cachedValues === 'function') {
+      const current = projections.cachedValues(header, TITLE_PROJECTION_KEYS)
+      if (typeof current?.values['title'] === 'string' && current.values['title'] !== '') return true
+      if (typeof projections.warm !== 'function') return false
+      if (!(await projections.warm(sessionId))) return false
+      for (let attempt = 0; attempt < CACHE_SETTLE_ATTEMPTS; attempt += 1) {
+        const cached = projections.cachedValues(header, TITLE_PROJECTION_KEYS)
+        if (cached !== undefined) return true
+        await new Promise(resolve => setTimeout(resolve, CACHE_SETTLE_MS))
+      }
+      console.warn('[dsh-session-import] 投影缓存未及时落盘：' + sessionId)
+      return true
+    }
+
     let events = seed?.events
     if (events === undefined) {
       const handle = await persistence.open(sessionId, 'read')
@@ -967,6 +982,7 @@ export async function warmProjectionCache(
         await handle.close()
       }
     }
+    if (typeof projections.coldSnapshot !== 'function') return true
     projections.coldSnapshot(header, 0, events)
     if (!events.some(event => event.type === 'session/title')) return true
     if (projections.cachedSnapshot === undefined) return true

@@ -68,6 +68,7 @@ try {
   run('用户文件附件自检', process.execPath, ['scripts/test-attachments.ts'])
   run('工作区清理自检', process.execPath, ['scripts/test-workspace-cleanup.ts'])
   run('账本并发自检', process.execPath, ['scripts/test-state.ts'])
+  run('投影缓存自检', process.execPath, ['scripts/test-projection-cache.ts'])
 
   console.log('\n✅ 全部通过：')
   for (const step of steps) console.log(`   · ${step.label}`)

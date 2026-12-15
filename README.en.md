@@ -9,10 +9,10 @@
 <br>
 
 <div align="center" class="text-center">
-  <a href="https://www.npmjs.com/package/@double-coding/dsh-session-import"><img alt="npm 0.1.4" src="./assets/readme/badges/npm.svg"></a>
+  <a href="https://www.npmjs.com/package/@double-coding/dsh-session-import"><img alt="npm 0.2.0" src="./assets/readme/badges/npm.svg"></a>
   <a href="https://github.com/double-coding-lab/dsh-session-import"><img alt="GitHub: double-coding-lab/dsh-session-import" src="./assets/readme/badges/github.svg"></a>
   <a href="https://github.com/double-coding-lab/dsh-session-import/blob/main/LICENSE"><img alt="MIT" src="./assets/readme/badges/mit.svg"></a>
-  <img alt="DSH 0.2.x" src="./assets/readme/badges/dsh.svg">
+  <img alt="DSH 0.2-0.3" src="./assets/readme/badges/dsh.svg">
 </div>
 
 When you switch tools, the model is not the hard part — the history is. dsh-session-import brings Qoder, Claude Code, Codex and WorkBuddy sessions into DeepSeekRuntime as regular DSH sessions: searchable, exportable, and ready to continue.
@@ -59,7 +59,7 @@ ZIP exports from the DeepSeek website (chat.deepseek.com) are out of scope here.
 
 ## Install
 
-Requires Node `^22.19.0 || >=24.0.0` and DeepSeekRuntime `>=0.2.1 <0.3.0` (tested on 0.2.1 and 0.2.2-rc.5).
+Requires Node `^22.19.0 || >=24.0.0` and DeepSeek Harness `>=0.2.1 <0.4.0` (tested on 0.2.1, 0.2.2-rc.5, and 0.3.0-rc.2).
 
 ### DSH Desktop
 

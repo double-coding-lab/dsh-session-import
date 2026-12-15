@@ -51,9 +51,13 @@ export interface SessionHeaderLike {
  * DSH's persistent projection cache. A cold session-list row reads its title
  * from this cache only, so an imported log needs a checkpoint to show a name
  * before the session is opened.
+ *
+ * DSH 0.2.x exposes `coldSnapshot`/`cachedSnapshot`; DSH 0.3 moved session
+ * state into `sessionData` and exposes `warm`/`cachedValues` through the host
+ * adapter instead (see `index.ts`).
  */
 export interface ProjectionCachePort {
-  coldSnapshot(
+  coldSnapshot?(
     meta: SessionHeaderLike,
     inheritedEventCount: number,
     events: readonly DshEvent[],
@@ -61,6 +65,13 @@ export interface ProjectionCachePort {
   cachedSnapshot?(
     meta: SessionHeaderLike,
     keys?: readonly string[],
+  ): { values: Record<string, unknown> } | undefined
+  /** DSH 0.3+: checkpoint one stored session through `sessionData`. */
+  warm?(sessionId: string): Promise<boolean>
+  /** DSH 0.3+: zero-I/O cached projection read. */
+  cachedValues?(
+    meta: SessionHeaderLike,
+    keys: readonly string[],
   ): { values: Record<string, unknown> } | undefined
 }
 

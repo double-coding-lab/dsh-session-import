@@ -180,6 +180,33 @@ interface HostSessionsFace {
   liveEntryFor?(session: unknown): { detach(): void }
 }
 
+/** DSH 0.3+ projection cache: writes one session-style checkpoint. */
+interface RawProjectionCacheFace extends ProjectionCachePort {
+  write?(session: unknown): Promise<void>
+}
+
+/** DSH 0.3+ persisted session data service (write mode). */
+interface SessionDataFace {
+  open(id: string, options: { mode: 'write' }): Promise<{
+    flush(): Promise<void>
+    close?(): Promise<void>
+  }>
+}
+
+/** DSH 0.3+ Session Store construction from writable data. */
+interface SessionStorePrepareFace {
+  prepare(data: unknown, options: { mode: 'restore' }): unknown
+}
+
+/** DSH 0.3+ projection registry: zero-I/O cached reads. */
+interface SessionProjectionsFace {
+  getProjectionsFromCache?(
+    header: unknown,
+    keys?: readonly string[],
+    options?: { acceptLowerFormatVersion?: boolean },
+  ): { values?: Record<string, unknown> } | undefined
+}
+
 function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error(message)), ms)
@@ -234,10 +261,56 @@ export function apply(ctx: Context): () => void {
         stat?(id: unknown, options?: unknown): Promise<{ header: SessionHeaderLike } | undefined>
       }
     | undefined
-  const projectionCache = (): ProjectionCachePort | undefined =>
-    loose.get?.('sessionProjectionCache') as ProjectionCachePort | undefined
   const attachments = (): AttachmentsFace | undefined =>
     loose.get?.('attachments') as AttachmentsFace | undefined
+  const projectionCache = (): ProjectionCachePort | undefined => {
+    const cache = loose.get?.('sessionProjectionCache') as RawProjectionCacheFace | undefined
+    if (cache === undefined) return undefined
+    const port: ProjectionCachePort = {}
+    if (typeof cache.coldSnapshot === 'function') port.coldSnapshot = cache.coldSnapshot.bind(cache)
+    if (typeof cache.cachedSnapshot === 'function') port.cachedSnapshot = cache.cachedSnapshot.bind(cache)
+
+    const projections = loose.get?.('sessionProjections') as SessionProjectionsFace | undefined
+    if (typeof projections?.getProjectionsFromCache === 'function') {
+      const read = projections.getProjectionsFromCache.bind(projections)
+      port.cachedValues = (header, keys) => {
+        try {
+          const snapshot = read(header, keys, { acceptLowerFormatVersion: true })
+          if (snapshot === undefined) return undefined
+          return { values: snapshot.values ?? {} }
+        } catch {
+          return undefined
+        }
+      }
+    }
+
+    const sessionData = loose.get?.('sessionData') as SessionDataFace | undefined
+    const sessions = loose.get?.('sessions') as SessionStorePrepareFace | undefined
+    if (
+      typeof cache.write === 'function'
+      && typeof sessionData?.open === 'function'
+      && typeof sessions?.prepare === 'function'
+    ) {
+      const write = cache.write.bind(cache)
+      port.warm = async sessionId => {
+        try {
+          const data = await sessionData.open(sessionId, { mode: 'write' })
+          try {
+            const session = sessions.prepare(data, { mode: 'restore' })
+            await data.flush()
+            await write(session)
+            return true
+          } finally {
+            await data.close?.().catch(() => undefined)
+          }
+        } catch (cause) {
+          console.warn('[dsh-session-import] 投影缓存写回失败：' + sessionId, cause)
+          return false
+        }
+      }
+    }
+    return port
+  }
 
   // DSH hands out per-session handles; the importer only needs this narrow slice.
   const persistence: PersistencePort | undefined =
@@ -255,7 +328,7 @@ export function apply(ctx: Context): () => void {
     // The projection cache mounts after this plugin, so wait for the service
     // instead of sampling `get()` during apply.
     ctx.inject(['sessionProjectionCache'], cacheCtx => {
-      const cache = cacheCtx.get('sessionProjectionCache') as ProjectionCachePort | undefined
+      const cache = projectionCache()
       void backfillTitles(persistence, cache)
         .then(result => {
           if (result.titled > 0 || result.warmed > 0) {
