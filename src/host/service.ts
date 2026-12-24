@@ -19,7 +19,6 @@ import type {
 import {
   importSession,
   sessionTitleEvent,
-  type DshEvent,
   type FileResolverPort,
   type ImageResolverPort,
   type PersistencePort,
@@ -27,6 +26,7 @@ import {
   type ResolvedFileAttachment,
   type SessionHeaderLike,
 } from './importer.ts'
+import type { DshEvent } from './mapper.ts'
 import { cleanTitleText, parseClaudeJsonl } from './parsers/claude-jsonl.ts'
 import { DEFAULT_CODEX_DB, parseCodexDb, scanCodexDb } from './parsers/codex-db.ts'
 import { parseCodexJsonl } from './parsers/codex-jsonl.ts'
@@ -126,7 +126,7 @@ async function forEachConcurrent<T>(items: readonly T[], limit: number, task: (i
     while (true) {
       const index = next++
       if (index >= items.length) return
-      await task(items[index])
+      await task(items[index] as T)
     }
   })
   await Promise.all(workers)
@@ -1058,7 +1058,7 @@ async function fetchImageUrl(url: string): Promise<{ data: Uint8Array; mediaType
     let declared: string | undefined
     if (url.startsWith('data:')) {
       const match = /^data:([^;,]+);base64,(.*)$/s.exec(url)
-      if (match === null) return undefined
+      if (match === null || match[2] === undefined) return undefined
       data = new Uint8Array(Buffer.from(match[2], 'base64'))
       declared = match[1]
     } else {
@@ -1204,9 +1204,13 @@ export async function runImport(
     request.options,
   )
 
-  if (result.status === 'imported' || result.status === 'appended') {
+  if (result.status === 'imported') {
+    const dshSessionId = result.dshSessionId
+    if (dshSessionId === undefined) {
+      throw new Error('导入成功但缺少 DSH 会话 id')
+    }
     if (projections !== undefined) {
-      await warmProjectionCache(persistence, projections, result.dshSessionId)
+      await warmProjectionCache(persistence, projections, dshSessionId)
     }
 
     // A session file on disk is not enough: the sidebar groups by the workspace
@@ -1216,8 +1220,8 @@ export async function runImport(
     const outcome: AttachOutcome = workspaceCwd === undefined
       ? { attached: false, reason: '会话没有工作区' }
       : workspace === undefined
-        ? await attachSessionToWorkspace(dshHome(), result.dshSessionId, workspaceCwd)
-        : await workspace.attach(result.dshSessionId, workspaceCwd)
+        ? await attachSessionToWorkspace(dshHome(), dshSessionId, workspaceCwd)
+        : await workspace.attach(dshSessionId, workspaceCwd)
     console.info('[dsh-session-import] 工作区挂载: ' + (outcome.attached ? outcome.workspacePath : outcome.reason))
     return outcome.attached ? { ...result, workspacePath: outcome.workspacePath } : result
   }

@@ -72,7 +72,7 @@ export async function attachSessionToWorkspace(
   if (!existsSync(file)) return { attached: false, reason: '没有工作区注册表' }
   const store = await readStore(file)
   const workspaces = store?.tables?.workspaces
-  if (workspaces === undefined) return { attached: false, reason: '注册表结构不符' }
+  if (store === undefined || workspaces === undefined) return { attached: false, reason: '注册表结构不符' }
 
   const entry = Object.values(workspaces).find(record => samePath(record.path, cwd))
   const now = new Date().toISOString()
@@ -114,7 +114,7 @@ export async function detachSessionFromWorkspaces(dshHome: string, sessionId: st
   if (!existsSync(file)) return false
   const store = await readStore(file)
   const workspaces = store?.tables?.workspaces
-  if (workspaces === undefined) return false
+  if (store === undefined || workspaces === undefined) return false
 
   let changed = false
   const removed: string[] = []

@@ -631,7 +631,9 @@ export function apply(ctx: Context): () => void {
                 while (true) {
                   const index = next++
                   if (index >= targets.length) return
-                  await runOne(targets[index])
+                  const target = targets[index]
+                  if (target === undefined) return
+                  await runOne(target)
                 }
               })
               await Promise.all(workers)

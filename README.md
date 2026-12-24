@@ -9,10 +9,10 @@
 <br>
 
 <div align="center" class="text-center">
-  <a href="https://www.npmjs.com/package/@double-coding/dsh-session-import"><img alt="npm 0.2.0" src="./assets/readme/badges/npm.svg"></a>
+  <a href="https://www.npmjs.com/package/@double-coding/dsh-session-import"><img alt="npm 0.2.1" src="./assets/readme/badges/npm.svg"></a>
   <a href="https://github.com/double-coding-lab/dsh-session-import"><img alt="GitHub: double-coding-lab/dsh-session-import" src="./assets/readme/badges/github.svg"></a>
   <a href="https://github.com/double-coding-lab/dsh-session-import/blob/main/LICENSE"><img alt="MIT" src="./assets/readme/badges/mit.svg"></a>
-  <img alt="DSH 0.2-0.3" src="./assets/readme/badges/dsh.svg">
+  <img alt="DSH 0.3" src="./assets/readme/badges/dsh.svg">
 </div>
 
 换工具的时候，模型不是问题，历史才是。dsh-session-import 把 Qoder、Claude Code、Codex、WorkBuddy 的会话导入 DeepSeekRuntime，生成一条正常的 DSH 会话：能搜索、能导出，也能直接接着聊。
@@ -59,7 +59,7 @@ DeepSeek 官网（chat.deepseek.com）导出的 ZIP 不在本插件范围内。�
 
 ## 安装
 
-要求：Node `^22.19.0 || >=24.0.0`，DeepSeek Harness `>=0.2.1 <0.4.0`（在 0.2.1、0.2.2-rc.5 和 0.3.0-rc.2 上验证）。
+要求：Node `^22.19.0 || >=24.0.0`，DeepSeek Harness `>=0.3.0-rc.5 <0.4.0`（在 0.3.0-rc.5 上验证）。
 
 ### DSH Desktop
 

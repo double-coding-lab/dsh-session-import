@@ -671,7 +671,7 @@ function Section(): React.ReactElement {
     ]
     const context =
       results.length === 1
-        ? [workspaces[0] ?? '', results[0].title ?? ''].filter(part => part !== '').join(' · ')
+        ? [workspaces[0] ?? '', results[0]?.title ?? ''].filter(part => part !== '').join(' · ')
         : workspaces.length === 0
           ? results[0]?.title === undefined
             ? ''

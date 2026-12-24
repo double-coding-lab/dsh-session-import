@@ -1,6 +1,6 @@
 {
   "name": "@double-coding/dsh-session-import",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "DeepSeek Harness plugin: import third-party agent sessions (Qoder, Claude Code, Codex, WorkBuddy…) as resumable DSH sessions, with a data-only provider model.",
   "keywords": [
     "deepseek-harness",
@@ -51,19 +51,24 @@
     "build:client": "node scripts/build-client.mjs",
     "typecheck": "tsc --noEmit",
     "analyze": "node scripts/analyze.ts",
-    "check": "node scripts/check.mjs"
+    "check": "npm run typecheck && node scripts/check.mjs"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "^4.0.4",
-    "@deepseek-ai/dsh-session": "*"
+    "@deepseek-ai/cordis": "~4.2.1",
+    "@deepseek-ai/dsh-session": ">=0.3.0-rc.5 <0.4.0-0",
+    "react": "^19.3.1"
   },
   "devDependencies": {
+    "@deepseek-ai/cordis": "4.2.1",
+    "@deepseek-ai/dsh-session": "0.3.0-rc.5",
     "@types/node": "^22.20.0",
+    "@types/react": "~19.3.4",
     "esbuild": "^0.25.0",
+    "react": "19.3.1",
     "typescript": "~5.7.2"
   },
   "engines": {
     "node": "^22.19.0 || >=24.0.0",
-    "dsh": ">=0.2.1 <0.4.0"
+    "dsh": ">=0.3.0-rc.5 <0.4.0"
   }
 }
