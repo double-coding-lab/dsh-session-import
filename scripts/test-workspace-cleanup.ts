@@ -12,7 +12,7 @@ import { join } from 'node:path'
 
 import { ImportStateStore } from '../src/host/state.ts'
 import { retractImport } from '../src/host/service.ts'
-import { detachSessionFromWorkspaces } from '../src/host/workspaces.ts'
+import { attachSessionToWorkspace, detachSessionFromWorkspaces } from '../src/host/workspaces.ts'
 
 const home = await mkdtemp(join(tmpdir(), 'dsh-workspace-test-'))
 
@@ -81,7 +81,63 @@ try {
   if (existsSync(sessionDir)) throw new Error('撤回后会话日志仍存在')
   if ((await state.load())['claude-code:source-retract-order'] !== undefined) throw new Error('撤回后账本记录仍存在')
 
-  console.log('✅ 工作区清理自检通过（空工作区注销，非空工作区保留，撤回先解绑后删日志）')
+  // DSH 0.4+ stores workspace directories in `tables.environments` (domain v3).
+  await writeFile(file, `${JSON.stringify({
+    unit: { name: 'workspace', version: 3 },
+    global: { initialized: true, workspaceIds: ['v3-existing'], archivedSessionIds: [], pinnedSessionIds: [] },
+    tables: {
+      workspaces: {
+        'v3-existing': {
+          title: 'v3-proj',
+          defaultEnvironmentId: 'env-1',
+          sessionIds: ['native-1'],
+          createdAt: '2026-01-01T00:00:00.000Z',
+          updatedAt: '2026-01-01T00:00:00.000Z',
+        },
+      },
+      environments: {
+        'env-1': {
+          resources: [{ kind: 'dir', path: 'E:\\projects\\v3-proj' }],
+          createdAt: '2026-01-01T00:00:00.000Z',
+          updatedAt: '2026-01-01T00:00:00.000Z',
+        },
+      },
+    },
+  }, null, 2)}\n`, 'utf8')
+
+  const matchedV3 = await attachSessionToWorkspace(home, 'import-v3-a', 'e:/projects/v3-proj/')
+  if (!matchedV3.attached || matchedV3.created === true || matchedV3.workspacePath !== 'E:\\projects\\v3-proj') {
+    throw new Error(`v3 既有工作区匹配失败：${JSON.stringify(matchedV3)}`)
+  }
+  const createdV3 = await attachSessionToWorkspace(home, 'import-v3-b', 'E:\\projects\\v3-new')
+  if (!createdV3.attached || createdV3.created !== true) {
+    throw new Error(`v3 新建工作区失败：${JSON.stringify(createdV3)}`)
+  }
+  const v3Store = JSON.parse(await readFile(file, 'utf8')) as {
+    global: { workspaceIds: string[] }
+    tables: {
+      workspaces: Record<string, { defaultEnvironmentId?: string; path?: string; sessionIds: string[] }>
+      environments: Record<string, { resources: Array<{ kind: string; path: string }> }>
+    }
+  }
+  const newWsEntry = Object.entries(v3Store.tables.workspaces).find(([id]) => id !== 'v3-existing')
+  if (newWsEntry === undefined || newWsEntry[1].path !== undefined || newWsEntry[1].defaultEnvironmentId === undefined) {
+    throw new Error('v3 新建工作区未写入 defaultEnvironmentId')
+  }
+  const newEnvId = newWsEntry[1].defaultEnvironmentId
+  if (v3Store.tables.environments[newEnvId]?.resources[0]?.path !== 'E:\\projects\\v3-new') {
+    throw new Error('v3 新建工作区未写入对应 environment 记录')
+  }
+  await detachSessionFromWorkspaces(home, 'import-v3-b')
+  const v3AfterDetach = JSON.parse(await readFile(file, 'utf8')) as typeof v3Store
+  if (v3AfterDetach.tables.workspaces[newWsEntry[0]] !== undefined) {
+    throw new Error('v3 空工作区未清理')
+  }
+  if (v3AfterDetach.tables.environments[newEnvId] !== undefined) {
+    throw new Error('v3 空工作区对应的 environment 未同步清理')
+  }
+
+  console.log('✅ 工作区清理自检通过（v1/v2 与 v3 环境模型均已验证）')
 } finally {
   await rm(home, { recursive: true, force: true })
 }

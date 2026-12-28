@@ -1,6 +1,6 @@
 /**
  * Validate the mapped fixture with the installed DSH session contract:
- * rc.5 builds the v4 header and accepts the event log with no repairs.
+ * 0.4.0-rc.1 builds the v4 header and accepts the event log with no repairs.
  */
 import { fileURLToPath } from 'node:url'
 

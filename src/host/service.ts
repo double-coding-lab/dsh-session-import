@@ -820,6 +820,7 @@ export async function retractImport(
   sourceSessionId: string,
   workspace?: WorkspacePort,
   runtime?: RetractRuntime,
+  removeSession: (sessionId: string) => Promise<string[]> = removeSessionDirectories,
 ): Promise<RetractResult> {
   const store = new ImportStateStore(join(dshHome(), 'session-import', 'state.json'))
   const record = (await store.load())[recordKey(providerId, sourceSessionId)]
@@ -842,7 +843,7 @@ export async function retractImport(
     ? detachSessionFromWorkspaces(dshHome(), record.dshSessionId)
     : workspace.detach(record.dshSessionId))
 
-  const removedPaths = await removeSessionDirectories(record.dshSessionId)
+  const removedPaths = await removeSession(record.dshSessionId)
   await store.remove(providerId, sourceSessionId)
   return {
     providerId,

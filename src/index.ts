@@ -145,19 +145,43 @@ interface RouteFace {
 /** Narrow slice of DSH's live `workspaceRegistry` service. */
 interface WorkspaceEntityFace {
   id: string
-  path: string
+  /** DSH 0.3 workspace directory; removed in DSH 0.4 in favor of `defaultEnvironmentId`. */
+  path?: string
+  /** DSH 0.4+ default environment id resolved through `workspaceRegistry.environments`. */
+  defaultEnvironmentId?: string
   sessionIds: string[]
   /** DSH's raw record; `sessionIds` filters by a live session-cwd check. */
   record?: { sessionIds?: unknown }
+  /** DSH 0.4+: checks the durable account directly. */
+  accounts?(sessionId: string): boolean
   attachSession(sessionId: string): Promise<void>
   detachSession(sessionId: string): Promise<void>
 }
 
 interface WorkspaceRegistryFace {
-  create(path: string, title: string): Promise<WorkspaceEntityFace>
+  create(path: string, title?: string): Promise<WorkspaceEntityFace>
   resolveByPath(path: string): Promise<WorkspaceEntityFace | undefined>
   list(): WorkspaceEntityFace[]
   delete?(id: string): Promise<boolean>
+  environments?: {
+    mainDirectory?(id: string): string
+    get?(id: string): { resources?: readonly { kind?: string; path?: string }[] } | undefined
+  }
+}
+
+function workspacePathOf(registry: WorkspaceRegistryFace, entity: WorkspaceEntityFace, fallback: string): string {
+  if (typeof entity.path === 'string' && entity.path !== '') return entity.path
+  if (typeof entity.defaultEnvironmentId === 'string' && entity.defaultEnvironmentId !== '') {
+    try {
+      const dir = registry.environments?.mainDirectory?.(entity.defaultEnvironmentId)
+      if (typeof dir === 'string' && dir !== '') return dir
+    } catch {
+      // fall through to environment lookup or caller cwd
+    }
+    const first = registry.environments?.get?.(entity.defaultEnvironmentId)?.resources?.[0]?.path
+    if (typeof first === 'string' && first !== '') return first
+  }
+  return fallback
 }
 
 /** Narrow slice of the live agent registry; agents live for the host process. */
@@ -259,6 +283,8 @@ export function apply(ctx: Context): () => void {
         create(header: unknown, options?: unknown): Promise<SessionHandle>
         open(id: unknown, access: unknown, options?: unknown): Promise<SessionHandle>
         stat?(id: unknown, options?: unknown): Promise<{ header: SessionHeaderLike } | undefined>
+        capabilities?(): { delete?: boolean }
+        reserveDeletion?(id: string): Promise<{ delete(): Promise<void>; release(): Promise<void> }>
       }
     | undefined
   const attachments = (): AttachmentsFace | undefined =>
@@ -354,7 +380,7 @@ export function apply(ctx: Context): () => void {
         const entity =
           (await registry.resolveByPath(cwd)) ?? (await registry.create(cwd, basename(cwd) || cwd))
         await entity.attachSession(sessionId)
-        return { attached: true, workspacePath: entity.path }
+        return { attached: true, workspacePath: workspacePathOf(registry, entity, cwd) }
       } catch (cause) {
         console.warn('[dsh-session-import] 在线挂载失败，回退文件', cause)
         return attachSessionToWorkspace(dshHome(), sessionId, cwd)
@@ -368,8 +394,9 @@ export function apply(ctx: Context): () => void {
             const rawIds = Array.isArray(entity.record?.sessionIds)
               ? entity.record.sessionIds as string[]
               : entity.sessionIds
-            if (Array.isArray(rawIds) && rawIds.includes(sessionId)) {
-              const wasOnly = rawIds.length === 1
+            const owns = entity.accounts?.(sessionId) === true || (Array.isArray(rawIds) && rawIds.includes(sessionId))
+            if (owns) {
+              const wasOnly = Array.isArray(rawIds) && rawIds.length === 1 && rawIds.includes(sessionId)
               await entity.detachSession(sessionId)
               if (wasOnly && typeof registry.delete === 'function') {
                 try {
@@ -443,10 +470,28 @@ export function apply(ctx: Context): () => void {
     return () => {}
   }
 
-  // Rewind branches rewrite an existing import: remove the old log, then write
-  // the active branch under the same session id.
+  // Rewind branches and retractions remove an imported session: prefer DSH 0.4+
+  // `reserveDeletion` when supported so locks and flush events stay consistent,
+  // then ensure no leftover files remain on disk.
+  const deleteSessionFiles = async (sessionId: string): Promise<string[]> => {
+    if (!sessionId.startsWith('import-')) {
+      throw new Error(`拒绝删除非本插件创建的会话：${sessionId}`)
+    }
+    if (rawPersistence?.capabilities?.().delete === true && typeof rawPersistence.reserveDeletion === 'function') {
+      let reservation: { delete(): Promise<void>; release(): Promise<void> } | undefined
+      try {
+        reservation = await rawPersistence.reserveDeletion(sessionId)
+        await reservation.delete()
+      } catch (cause) {
+        console.warn('[dsh-session-import] 通过 persistence.reserveDeletion 删除失败，回退目录清理', cause)
+      } finally {
+        await reservation?.release().catch(() => undefined)
+      }
+    }
+    return removeSessionDirectories(sessionId)
+  }
   const deleteSession = async (sessionId: string): Promise<void> => {
-    await removeSessionDirectories(sessionId)
+    await deleteSessionFiles(sessionId)
   }
 
   const dispose = webServer.register({
@@ -663,7 +708,7 @@ export function apply(ctx: Context): () => void {
             sendJson(res, 400, { ok: false, error: 'providerId 与 sourceSessionId 必填' })
             return
           }
-          const result = await retractImport(providerId, sourceSessionId, workspace, retractRuntime)
+          const result = await retractImport(providerId, sourceSessionId, workspace, retractRuntime, deleteSessionFiles)
           sendJson(res, 200, { ok: true, result })
           return
         }
